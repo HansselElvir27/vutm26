@@ -71,7 +71,8 @@ const ROLES = [
   'migracion',
   'salud',
   'senassa',
-  'oficial_cim'
+  'oficial_cim',
+  'marina_mercante'
 ] as const
 
 interface UserData {
@@ -265,6 +266,8 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
         return 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950 dark:text-blue-300'
       case 'oficial_cim':
         return 'bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300'
+      case 'marina_mercante':
+        return 'bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950 dark:text-teal-300'
       default:
         return 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-300'
     }
@@ -378,19 +381,19 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
                             {user.company_name}
                           </span>
                         )}
-                        {user.role === 'oficial_cim' && (
+                        {(user.role === 'oficial_cim' || user.role === 'marina_mercante') && (
                           <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                            <MapPin className="w-3.5 h-3.5 text-indigo-600" />
+                            <MapPin className={`w-3.5 h-3.5 ${user.role === 'marina_mercante' ? 'text-teal-600' : 'text-indigo-600'}`} />
                             Todos los puertos
                           </span>
                         )}
-                        {user.role !== 'oficial_cim' && isAuthorityRole(user.role) && user.assigned_port && (
+                        {user.role !== 'oficial_cim' && user.role !== 'marina_mercante' && isAuthorityRole(user.role) && user.assigned_port && (
                           <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
                             <MapPin className="w-3.5 h-3.5 text-primary" />
                             {getPortLabel(user.assigned_port)}
                           </span>
                         )}
-                        {!user.company_name && !user.assigned_port && user.role !== 'oficial_cim' && (
+                        {!user.company_name && !user.assigned_port && user.role !== 'oficial_cim' && user.role !== 'marina_mercante' && (
                           <span className="text-xs text-slate-400">-</span>
                         )}
                       </TableCell>
@@ -555,6 +558,13 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
               </div>
             )}
 
+            {formData.role === 'marina_mercante' && (
+              <div className="rounded-md border border-teal-200 bg-teal-50/60 dark:border-teal-900 dark:bg-teal-950/40 p-3 text-xs text-teal-800 dark:text-teal-200 flex items-start gap-2">
+                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <span>Este rol no requiere puerto asignado; tiene acceso de solo lectura para ver arribos y estadísticas de todos los puertos.</span>
+              </div>
+            )}
+
             <DialogFooter className="pt-4">
               <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
                 {t('common.cancel')}
@@ -690,6 +700,13 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
               <div className="rounded-md border border-indigo-200 bg-indigo-50/60 dark:border-indigo-900 dark:bg-indigo-950/40 p-3 text-xs text-indigo-800 dark:text-indigo-200 flex items-start gap-2">
                 <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" />
                 <span>Este rol no requiere puerto asignado; tiene acceso para visualizar todos los puertos.</span>
+              </div>
+            )}
+
+            {formData.role === 'marina_mercante' && (
+              <div className="rounded-md border border-teal-200 bg-teal-50/60 dark:border-teal-900 dark:bg-teal-950/40 p-3 text-xs text-teal-800 dark:text-teal-200 flex items-start gap-2">
+                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <span>Este rol no requiere puerto asignado; tiene acceso de solo lectura para ver arribos y estadísticas de todos los puertos.</span>
               </div>
             )}
 

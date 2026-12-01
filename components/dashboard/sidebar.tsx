@@ -108,11 +108,18 @@ function getNavigationItems(role: User['role'], t: (key: string) => string) {
     { href: '/dashboard/users', label: t('sidebar.users'), icon: Users },
   ]
 
+  const marinaMercanteItems = [
+    { href: '/dashboard/arrivals', label: t('sidebar.allArrivals'), icon: Ship },
+    { href: '/dashboard/analytics', label: t('sidebar.statistics'), icon: BarChart3 },
+  ]
+
   switch (role) {
     case 'admin':
       return [...common, ...adminItems]
     case 'naviera':
       return [...common, ...agentItems]
+    case 'marina_mercante':
+      return [...common, ...marinaMercanteItems]
     default:
       return [...common, ...authorityItems]
   }

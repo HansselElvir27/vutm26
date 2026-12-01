@@ -37,7 +37,7 @@ sql`
 })
 
 
-export type UserRole = 'admin' | 'naviera' | 'capitan_puerto' | 'aduanas' | 'migracion' | 'salud' | 'senassa' | 'oficial_cim'
+export type UserRole = 'admin' | 'naviera' | 'capitan_puerto' | 'aduanas' | 'migracion' | 'salud' | 'senassa' | 'oficial_cim' | 'marina_mercante'
 
 export interface User {
   id: number

@@ -148,6 +148,10 @@ export async function updateArrival(arrivalId: string, formData: FormData) {
     return { error: 'Arribo no encontrado' }
   }
 
+  if (session.user.role !== 'naviera' && session.user.role !== 'admin') {
+    return { error: 'No tiene permiso para editar este arribo' }
+  }
+
   if (session.user.role === 'naviera' && Number(arrival[0].created_by) !== Number(session.user.id)) {
     return { error: 'No tiene permiso para editar este arribo' }
   }
@@ -267,7 +271,11 @@ export async function submitArrival(arrivalId: string) {
     return { error: 'Arribo no encontrado' }
   }
 
-  if (session.user.role === 'naviera' && arrival[0].created_by !== session.user.id) {
+  if (session.user.role !== 'naviera' && session.user.role !== 'admin') {
+    return { error: 'No tiene permiso para enviar este arribo' }
+  }
+
+  if (session.user.role === 'naviera' && Number(arrival[0].created_by) !== Number(session.user.id)) {
     return { error: 'No tiene permiso para enviar este arribo' }
   }
 
@@ -322,7 +330,11 @@ export async function deleteArrival(arrivalId: string) {
     return { error: 'Arribo no encontrado' }
   }
 
-  if (session.user.role === 'naviera' && arrival[0].created_by !== session.user.id) {
+  if (session.user.role !== 'naviera' && session.user.role !== 'admin') {
+    return { error: 'No tiene permiso para eliminar este arribo' }
+  }
+
+  if (session.user.role === 'naviera' && Number(arrival[0].created_by) !== Number(session.user.id)) {
     return { error: 'No tiene permiso para eliminar este arribo' }
   }
 

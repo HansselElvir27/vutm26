@@ -5,11 +5,11 @@ import { sql } from '@/lib/db'
 import { getSession, hashPassword } from '@/lib/auth'
 import { requiresAssignedPort } from '@/lib/ports'
 
-async function ensureOficialCimConstraints() {
+async function ensureUserRoleConstraints() {
   await sql`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`
   await sql`
     ALTER TABLE users ADD CONSTRAINT users_role_check
-    CHECK (role IN ('admin', 'naviera', 'capitan_puerto', 'aduanas', 'migracion', 'salud', 'senassa', 'oficial_cim'))
+    CHECK (role IN ('admin', 'naviera', 'capitan_puerto', 'aduanas', 'migracion', 'salud', 'senassa', 'oficial_cim', 'marina_mercante'))
   `
   await sql`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_assigned_port_check`
   await sql`
@@ -75,7 +75,7 @@ export async function createUser(data: {
       await insertUser()
     } catch (insertError: any) {
       if (insertError?.code === '23514') {
-        await ensureOficialCimConstraints()
+        await ensureUserRoleConstraints()
         await insertUser()
       } else {
         throw insertError
@@ -169,7 +169,7 @@ export async function updateUser(id: number, data: {
       await applyUpdate()
     } catch (updateError: any) {
       if (updateError?.code === '23514') {
-        await ensureOficialCimConstraints()
+        await ensureUserRoleConstraints()
         await applyUpdate()
       } else {
         throw updateError

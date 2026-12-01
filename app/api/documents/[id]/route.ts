@@ -36,14 +36,15 @@ export async function GET(
 
     const doc = result[0]
 
-    // Check authorization - user must be owner, authority for the port, oficial_cim, or admin
+    // Check authorization - user must be owner, authority for the port, oficial_cim, marina_mercante, or admin
     const isOwner = Number(doc.created_by) === Number(session.user.id)
     const isAdmin = session.user.role === 'admin'
     const isOficialCim = session.user.role === 'oficial_cim'
+    const isMarinaMercante = session.user.role === 'marina_mercante'
     const isAuthorityForPort = session.user.assigned_port === doc.port_of_arrival
     const isNaviera = session.user.role === 'naviera'
 
-    if (!isOwner && !isAdmin && !isOficialCim && !isAuthorityForPort && !isNaviera) {
+    if (!isOwner && !isAdmin && !isOficialCim && !isMarinaMercante && !isAuthorityForPort && !isNaviera) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     }
 

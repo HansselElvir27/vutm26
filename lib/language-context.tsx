@@ -61,6 +61,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         'role.salud': 'Sanidad',
         'role.senassa': 'SENASA',
         'role.oficial_cim': 'Oficial CIM',
+        'role.marina_mercante': 'Marina Mercante',
         
         // Login
         'login.title': 'Iniciar Sesión',
@@ -379,6 +380,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         'role.salud': 'Health',
         'role.senassa': 'SENASA',
         'role.oficial_cim': 'CIM Official',
+        'role.marina_mercante': 'Merchant Marine',
         
         // Login
         'login.title': 'Sign In',

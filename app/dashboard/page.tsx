@@ -114,7 +114,11 @@ export default async function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Bienvenido, {user.name}</h1>
           <p className="text-muted-foreground">
-            {isNaviera ? 'Panel de control de agente naviero' : 'Panel de control de autoridad'}
+            {isNaviera
+              ? 'Panel de control de agente naviero'
+              : user.role === 'marina_mercante'
+                ? 'Panel de consulta general - Marina Mercante'
+                : 'Panel de control de autoridad'}
           </p>
           {isAuthority && user.assigned_port && (
             <div className="flex items-center gap-1 mt-1 text-sm text-primary">

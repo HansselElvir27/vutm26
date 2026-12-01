@@ -198,8 +198,8 @@ export default async function AnalyticsPage() {
     redirect('/login')
   }
 
-  // Only admin and capitan_puerto can access analytics
-  if (!['admin', 'capitan_puerto'].includes(session.user.role)) {
+  // Only admin, capitan_puerto, and marina_mercante can access analytics
+  if (!['admin', 'capitan_puerto', 'marina_mercante'].includes(session.user.role)) {
     redirect('/dashboard')
   }
 
