@@ -95,6 +95,24 @@ export const documentPermissions: Record<string, string[]> = {
     'POC',
     'OTHER',
   ],
+
+  // Oficial CIM - ve todos los documentos en todos los puertos
+  oficial_cim: [
+    'NOA',
+    'FAL1',
+    'FAL2',
+    'FAL3',
+    'FAL4',
+    'FAL5',
+    'FAL6',
+    'FAL7',
+    'CARGO_MANIFEST',
+    'NIL_LIST',
+    'LAST_DEPARTURE',
+    'MDH',
+    'POC',
+    'OTHER',
+  ],
 }
 
 export function canViewDocument(userRole: string, documentType: string): boolean {

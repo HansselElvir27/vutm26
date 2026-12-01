@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { sql } from '@/lib/db'
 import { hashPassword, verifyPassword, createSession, destroySession, getSession } from '@/lib/auth'
+import { requiresAssignedPort } from '@/lib/ports'
 
 const MAX_FAILED_ATTEMPTS = 5
 const LOCKOUT_MINUTES = 15
@@ -118,8 +119,7 @@ export async function register(formData: FormData) {
     return { error: 'La contraseña debe tener al menos 8 caracteres' }
   }
 
-  const authorityRoles = ['capitan_puerto', 'aduanas', 'migracion', 'salud', 'senassa']
-  if (authorityRoles.includes(role) && !assignedPort) {
+  if (requiresAssignedPort(role) && !assignedPort) {
     return { error: 'Debe seleccionar un puerto asignado para este tipo de usuario' }
   }
 
@@ -132,10 +132,11 @@ export async function register(formData: FormData) {
   }
 
   const passwordHash = await hashPassword(password)
+  const finalAssignedPort = requiresAssignedPort(role) ? (assignedPort || null) : null
 
   await sql`
     INSERT INTO users (email, password_hash, name, role, company_name, assigned_port)
-    VALUES (${email.toLowerCase().trim()}, ${passwordHash}, ${name}, ${role}, ${companyName || null}, ${assignedPort || null})
+    VALUES (${email.toLowerCase().trim()}, ${passwordHash}, ${name}, ${role}, ${role === 'naviera' ? (companyName || null) : null}, ${finalAssignedPort})
   `
 
   return { success: true }

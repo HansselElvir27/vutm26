@@ -19,8 +19,20 @@ export const AUTHORITY_ROLES = [
   'oficial_cim',
 ] as const
 
+export const PORT_REQUIRED_ROLES = [
+  'capitan_puerto',
+  'aduanas',
+  'migracion',
+  'salud',
+  'senassa',
+] as const
+
 export function isAuthorityRole(role: string): boolean {
   return AUTHORITY_ROLES.includes(role as any)
+}
+
+export function requiresAssignedPort(role: string): boolean {
+  return PORT_REQUIRED_ROLES.includes(role as any)
 }
 
 export function getPortLabel(portValue: string | null): string {

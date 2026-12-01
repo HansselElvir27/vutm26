@@ -3,7 +3,20 @@
 import { revalidatePath } from 'next/cache'
 import { sql } from '@/lib/db'
 import { getSession, hashPassword } from '@/lib/auth'
-import { isAuthorityRole } from '@/lib/ports'
+import { requiresAssignedPort } from '@/lib/ports'
+
+async function ensureOficialCimConstraints() {
+  await sql`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`
+  await sql`
+    ALTER TABLE users ADD CONSTRAINT users_role_check
+    CHECK (role IN ('admin', 'naviera', 'capitan_puerto', 'aduanas', 'migracion', 'salud', 'senassa', 'oficial_cim'))
+  `
+  await sql`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_assigned_port_check`
+  await sql`
+    ALTER TABLE users ADD CONSTRAINT users_assigned_port_check
+    CHECK (assigned_port IS NULL OR assigned_port IN ('puerto_cortes', 'puerto_roatan', 'puerto_san_lorenzo', 'puerto_castilla', 'puerto_tela', 'puerto_ceiba', 'puerto_omoa'))
+  `
+}
 
 export async function createUser(data: {
   email: string
@@ -29,11 +42,13 @@ export async function createUser(data: {
   }
 
   // Validaciones de rol
-  if (isAuthorityRole(role) && !assignedPort) {
+  if (requiresAssignedPort(role) && !assignedPort) {
     return { error: 'Debe seleccionar un puerto asignado para roles de autoridad' }
   }
 
   const normalizedEmail = email.toLowerCase().trim()
+  const finalCompanyName = role === 'naviera' ? (companyName || null) : null
+  const finalAssignedPort = requiresAssignedPort(role) ? (assignedPort || null) : null
 
   try {
     const existingUser = await sql`
@@ -44,19 +59,28 @@ export async function createUser(data: {
     }
 
     const passwordHash = await hashPassword(password)
-    
-    // Insert user
-    await sql`
+    const insertUser = () => sql`
       INSERT INTO users (email, password_hash, name, role, company_name, assigned_port)
       VALUES (
         ${normalizedEmail}, 
         ${passwordHash}, 
         ${name.trim()}, 
         ${role}, 
-        ${role === 'naviera' ? (companyName || null) : null}, 
-        ${isAuthorityRole(role) ? (assignedPort || null) : null}
+        ${finalCompanyName}, 
+        ${finalAssignedPort}
       )
     `
+
+    try {
+      await insertUser()
+    } catch (insertError: any) {
+      if (insertError?.code === '23514') {
+        await ensureOficialCimConstraints()
+        await insertUser()
+      } else {
+        throw insertError
+      }
+    }
 
     revalidatePath('/dashboard/users')
     return { success: true }
@@ -95,7 +119,7 @@ export async function updateUser(id: number, data: {
   }
 
   // Validaciones de rol
-  if (isAuthorityRole(role) && !assignedPort) {
+  if (requiresAssignedPort(role) && !assignedPort) {
     return { error: 'Debe seleccionar un puerto asignado para roles de autoridad' }
   }
 
@@ -110,34 +134,46 @@ export async function updateUser(id: number, data: {
     }
 
     const finalCompanyName = role === 'naviera' ? (companyName || null) : null
-    const finalAssignedPort = isAuthorityRole(role) ? (assignedPort || null) : null
+    const finalAssignedPort = requiresAssignedPort(role) ? (assignedPort || null) : null
+    const passwordHash = password ? await hashPassword(password) : null
 
-    if (password) {
-      const passwordHash = await hashPassword(password)
-      await sql`
+    const applyUpdate = () => {
+      if (passwordHash) {
+        return sql`
+          UPDATE users
+          SET 
+            email = ${normalizedEmail},
+            name = ${name.trim()},
+            role = ${role},
+            password_hash = ${passwordHash},
+            company_name = ${finalCompanyName},
+            assigned_port = ${finalAssignedPort},
+            updated_at = NOW()
+          WHERE id = ${id}
+        `
+      }
+      return sql`
         UPDATE users
         SET 
           email = ${normalizedEmail},
           name = ${name.trim()},
           role = ${role},
-          password_hash = ${passwordHash},
           company_name = ${finalCompanyName},
           assigned_port = ${finalAssignedPort},
           updated_at = NOW()
         WHERE id = ${id}
       `
-    } else {
-      await sql`
-        UPDATE users
-        SET 
-          email = ${normalizedEmail},
-          name = ${name.trim()},
-          role = ${role},
-          company_name = ${finalCompanyName},
-          assigned_port = ${finalAssignedPort},
-          updated_at = NOW()
-        WHERE id = ${id}
-      `
+    }
+
+    try {
+      await applyUpdate()
+    } catch (updateError: any) {
+      if (updateError?.code === '23514') {
+        await ensureOficialCimConstraints()
+        await applyUpdate()
+      } else {
+        throw updateError
+      }
     }
 
     revalidatePath('/dashboard/users')

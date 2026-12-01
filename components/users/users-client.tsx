@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLanguage } from '@/lib/language-context'
-import { getPortLabel, HONDURAS_PORTS, isAuthorityRole } from '@/lib/ports'
+import { getPortLabel, HONDURAS_PORTS, isAuthorityRole, requiresAssignedPort } from '@/lib/ports'
 import { createUser, updateUser, deleteUser } from '@/app/actions/users'
 import { useToast } from '@/components/ui/use-toast'
 import {
@@ -175,7 +175,7 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
       role: formData.role,
       password: formData.password,
       companyName: formData.role === 'naviera' ? formData.companyName : null,
-      assignedPort: isAuthorityRole(formData.role) ? formData.assignedPort : null,
+      assignedPort: requiresAssignedPort(formData.role) ? formData.assignedPort : null,
     })
 
     setLoading(false)
@@ -209,7 +209,7 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
       role: formData.role,
       password: formData.password || undefined,
       companyName: formData.role === 'naviera' ? formData.companyName : null,
-      assignedPort: isAuthorityRole(formData.role) ? formData.assignedPort : null,
+      assignedPort: requiresAssignedPort(formData.role) ? formData.assignedPort : null,
     })
 
     setLoading(false)
@@ -378,13 +378,19 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
                             {user.company_name}
                           </span>
                         )}
-                        {isAuthorityRole(user.role) && user.assigned_port && (
+                        {user.role === 'oficial_cim' && (
+                          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                            <MapPin className="w-3.5 h-3.5 text-indigo-600" />
+                            Todos los puertos
+                          </span>
+                        )}
+                        {user.role !== 'oficial_cim' && isAuthorityRole(user.role) && user.assigned_port && (
                           <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
                             <MapPin className="w-3.5 h-3.5 text-primary" />
                             {getPortLabel(user.assigned_port)}
                           </span>
                         )}
-                        {!user.company_name && !user.assigned_port && (
+                        {!user.company_name && !user.assigned_port && user.role !== 'oficial_cim' && (
                           <span className="text-xs text-slate-400">-</span>
                         )}
                       </TableCell>
@@ -520,7 +526,7 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
             )}
 
             {/* Conditional Input: Authority Assigned Port */}
-            {isAuthorityRole(formData.role) && (
+            {requiresAssignedPort(formData.role) && (
               <div className="space-y-1.5">
                 <Label htmlFor="create-port">{t('users.port')}</Label>
                 <Select
@@ -539,6 +545,13 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+            )}
+
+            {formData.role === 'oficial_cim' && (
+              <div className="rounded-md border border-indigo-200 bg-indigo-50/60 dark:border-indigo-900 dark:bg-indigo-950/40 p-3 text-xs text-indigo-800 dark:text-indigo-200 flex items-start gap-2">
+                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <span>Este rol no requiere puerto asignado; tiene acceso para visualizar todos los puertos.</span>
               </div>
             )}
 
@@ -651,7 +664,7 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
             )}
 
             {/* Conditional Input: Authority Assigned Port */}
-            {isAuthorityRole(formData.role) && (
+            {requiresAssignedPort(formData.role) && (
               <div className="space-y-1.5">
                 <Label htmlFor="edit-port">{t('users.port')}</Label>
                 <Select
@@ -670,6 +683,13 @@ export function UsersClient({ initialUsers, currentUser }: UsersClientProps) {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+            )}
+
+            {formData.role === 'oficial_cim' && (
+              <div className="rounded-md border border-indigo-200 bg-indigo-50/60 dark:border-indigo-900 dark:bg-indigo-950/40 p-3 text-xs text-indigo-800 dark:text-indigo-200 flex items-start gap-2">
+                <MapPin className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <span>Este rol no requiere puerto asignado; tiene acceso para visualizar todos los puertos.</span>
               </div>
             )}
 
