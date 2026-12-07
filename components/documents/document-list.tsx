@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Textarea } from '@/components/ui/textarea'
@@ -8,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -22,7 +24,10 @@ import {
   CheckCircle, 
   XCircle,
   MessageSquare,
-  Clock
+  Clock,
+  RefreshCw,
+  FileUp,
+  AlertTriangle
 } from 'lucide-react'
 import type { UserRole } from '@/lib/db'
 import { useLanguage } from '@/lib/language-context'
@@ -51,10 +56,17 @@ interface DocumentListProps {
   documents: Document[]
   userRole: UserRole
   arrivalId: number
+  canReplaceRejected?: boolean
 }
 
-export function DocumentList({ documents, userRole, arrivalId }: DocumentListProps) {
+export function DocumentList({
+  documents,
+  userRole,
+  arrivalId,
+  canReplaceRejected = false,
+}: DocumentListProps) {
   const { t } = useLanguage()
+  const router = useRouter()
   const [viewingDocument, setViewingDocument] = useState<Document | null>(null)
   const [documentUrl, setDocumentUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -65,7 +77,14 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
   const [rejectDialogDoc, setRejectDialogDoc] = useState<Document | null>(null)
   const [rejectComments, setRejectComments] = useState('')
 
-  const authorityRoles = ['capitan_puerto', 'aduanas', 'migracion', 'salud', 'senassa', 'admin']
+  // State for replacing a rejected document
+  const [replacingDoc, setReplacingDoc] = useState<Document | null>(null)
+  const [replacementFile, setReplacementFile] = useState<File | null>(null)
+  const [replaceLoading, setReplaceLoading] = useState(false)
+  const [replaceError, setReplaceError] = useState<string | null>(null)
+  const replaceInputRef = useRef<HTMLInputElement>(null)
+
+  const authorityRoles = ['capitan_puerto', 'aduanas', 'migracion', 'salud', 'senassa', 'oficial_cim', 'admin']
   const isAuthority = authorityRoles.includes(userRole)
 
   // Helper function to get document type label
@@ -86,7 +105,7 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
       POC: t('documents.poc'),
       OTHER: t('documents.other'),
     }
-    return labels[docType] || docType
+    return labels[docType?.toUpperCase()] || docType
   }
 
   // Helper function to get role label
@@ -153,6 +172,7 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
       setActionError(result.error)
     } else {
       handleClose()
+      router.refresh()
     }
     
     setActionLoading(false)
@@ -177,9 +197,64 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
       setRejectDialogDoc(null)
       setRejectComments('')
       handleClose()
+      router.refresh()
     }
     
     setActionLoading(false)
+  }
+
+  const openReplaceDialog = (doc: Document) => {
+    setReplacingDoc(doc)
+    setReplacementFile(null)
+    setReplaceError(null)
+    if (replaceInputRef.current) {
+      replaceInputRef.current.value = ''
+    }
+  }
+
+  const handleReplacementFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (file.size > 15 * 1024 * 1024) {
+      setReplaceError('El archivo no debe exceder los 15MB')
+      if (replaceInputRef.current) replaceInputRef.current.value = ''
+      return
+    }
+
+    setReplacementFile(file)
+    setReplaceError(null)
+  }
+
+  const handleReplaceSubmit = async () => {
+    if (!replacingDoc || !replacementFile) return
+
+    setReplaceLoading(true)
+    setReplaceError(null)
+
+    try {
+      const formData = new FormData()
+      formData.append('file', replacementFile)
+
+      const response = await fetch(`/api/documents/${replacingDoc.id}`, {
+        method: 'PUT',
+        body: formData,
+      })
+
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(data.error || 'Error al actualizar el documento')
+      }
+
+      setReplacingDoc(null)
+      setReplacementFile(null)
+      handleClose()
+      router.refresh()
+    } catch (err) {
+      setReplaceError(err instanceof Error ? err.message : 'Error al actualizar el documento')
+    } finally {
+      setReplaceLoading(false)
+    }
   }
 
   const getMyApproval = (doc: Document) => {
@@ -205,18 +280,26 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
   return (
     <>
       <div className="space-y-3">
-        {filteredDocuments.map((doc) => {
+        {filteredDocuments.map((doc: Document) => {
           const myApproval = getMyApproval(doc)
           const canApprove = canApproveDoc(doc)
+          const rejections = doc.approvals?.filter((a: DocumentApproval) => !a.approved) || []
+          const isRejected = rejections.length > 0
           
           return (
             <div
               key={doc.id}
-              className="p-4 rounded-lg border border hover:bg-muted/50 transition-colors"
+              className={`p-4 rounded-lg border transition-colors ${
+                isRejected
+                  ? 'border-destructive/50 bg-destructive/5 hover:bg-destructive/10'
+                  : 'hover:bg-muted/50'
+              }`}
             >
               <div className="flex items-start gap-4">
-                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                  <FileText className="w-5 h-5 text-primary" />
+                <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                  isRejected ? 'bg-destructive/15' : 'bg-primary/10'
+                }`}>
+                  <FileText className={`w-5 h-5 ${isRejected ? 'text-destructive' : 'text-primary'}`} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
@@ -229,7 +312,7 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
                         {t('documents.uploadedBy')} {doc.uploaded_by_name || t('common.user')} - {new Date(doc.created_at).toLocaleDateString('es-HN')}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                       {myApproval && (
                         <Badge 
                           variant={myApproval.approved ? 'default' : 'destructive'}
@@ -240,6 +323,11 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
                           ) : (
                             <><XCircle className="w-3 h-3 mr-1" /> {t('arrivals.rejected')}</>
                           )}
+                        </Badge>
+                      )}
+                      {!myApproval && isRejected && (
+                        <Badge variant="destructive">
+                          <AlertTriangle className="w-3 h-3 mr-1" /> Rechazado
                         </Badge>
                       )}
                       {canApprove && (
@@ -253,7 +341,7 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
                   {/* Show approvals history */}
                   {doc.approvals && doc.approvals.length > 0 && (
                     <div className="mt-3 space-y-2">
-                      {doc.approvals.map((approval) => (
+                      {doc.approvals.map((approval: DocumentApproval) => (
                         <div 
                           key={approval.id} 
                           className={`text-xs p-2 rounded ${
@@ -290,7 +378,17 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
                 </div>
               </div>
               
-              <div className="flex items-center justify-end gap-2 mt-3 pt-3 border-t">
+              <div className="flex flex-wrap items-center justify-end gap-2 mt-3 pt-3 border-t">
+                {isRejected && canReplaceRejected && (
+                  <Button
+                    size="sm"
+                    onClick={() => openReplaceDialog(doc)}
+                    className="mr-auto bg-amber-600 hover:bg-amber-700 text-white"
+                  >
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Actualizar Documento
+                  </Button>
+                )}
                 <Button 
                   variant="outline" 
                   size="sm"
@@ -328,6 +426,18 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {viewingDocument &&
+                  canReplaceRejected &&
+                  viewingDocument.approvals?.some((a) => !a.approved) && (
+                    <Button
+                      size="sm"
+                      className="bg-amber-600 hover:bg-amber-700 text-white"
+                      onClick={() => openReplaceDialog(viewingDocument)}
+                    >
+                      <RefreshCw className="w-4 h-4 mr-2" />
+                      Actualizar Documento
+                    </Button>
+                  )}
                 {documentUrl && (
                   <a 
                     href={documentUrl} 
@@ -532,6 +642,137 @@ export function DocumentList({ documents, userRole, arrivalId }: DocumentListPro
                 <XCircle className="w-4 h-4 mr-2" />
               )}
               {t('approvals.confirmReject')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Replace Rejected Document Dialog */}
+      <Dialog
+        open={!!replacingDoc}
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !replaceLoading) {
+            setReplacingDoc(null)
+            setReplacementFile(null)
+            setReplaceError(null)
+          }
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-amber-600" />
+              Actualizar Documento Rechazado
+            </DialogTitle>
+            <DialogDescription>
+              {replacingDoc && (
+                <span>
+                  Reemplace el archivo de <strong>{getDocumentTypeLabel(replacingDoc.document_type)}</strong>. Al actualizarlo, volverá a revisión de las autoridades.
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          {replacingDoc && (
+            <div className="space-y-4">
+              {/* Show rejection details */}
+              {replacingDoc.approvals?.some((a) => !a.approved) && (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 space-y-1.5">
+                  <p className="text-xs font-semibold text-destructive">Motivo(s) del rechazo:</p>
+                  {replacingDoc.approvals
+                    .filter((a) => !a.approved)
+                    .map((a) => (
+                      <div key={a.id} className="text-xs text-destructive/90">
+                        <span className="font-medium">{getRoleLabel(a.approver_role)}</span>
+                        {a.approver_name ? ` (${a.approver_name})` : ''}:{' '}
+                        {a.comments || 'Sin comentarios'}
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              <div className="text-xs text-muted-foreground">
+                Archivo actual: <span className="font-medium text-foreground">{replacingDoc.file_name}</span>
+              </div>
+
+              <input
+                ref={replaceInputRef}
+                type="file"
+                className="hidden"
+                onChange={handleReplacementFileChange}
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
+              />
+
+              {replacementFile ? (
+                <div className="flex items-center gap-3 p-3 rounded-lg border bg-primary/5 border-primary/30">
+                  <div className="w-9 h-9 rounded bg-primary/10 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5 text-primary" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{replacementFile.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {(replacementFile.size / 1024).toFixed(1)} KB
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => {
+                      setReplacementFile(null)
+                      if (replaceInputRef.current) replaceInputRef.current.value = ''
+                    }}
+                    disabled={replaceLoading}
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+              ) : (
+                <div
+                  className="border-2 border-dashed border-primary/40 rounded-lg p-6 text-center cursor-pointer hover:border-primary hover:bg-primary/5 transition-colors"
+                  onClick={() => replaceInputRef.current?.click()}
+                >
+                  <FileUp className="w-8 h-8 mx-auto text-primary mb-2" />
+                  <p className="text-sm font-medium">Haga clic para seleccionar el nuevo archivo</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    PDF, DOC, DOCX, XLS, XLSX, JPG o PNG (Máx. 15MB)
+                  </p>
+                </div>
+              )}
+
+              {replaceError && (
+                <div className="p-3 rounded bg-destructive/10 text-destructive text-sm">
+                  {replaceError}
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setReplacingDoc(null)}
+              disabled={replaceLoading}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              onClick={handleReplaceSubmit}
+              disabled={!replacementFile || replaceLoading}
+            >
+              {replaceLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Actualizando...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Guardar Actualización
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

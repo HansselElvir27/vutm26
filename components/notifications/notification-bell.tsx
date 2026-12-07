@@ -8,7 +8,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { Bell, Check, CheckCheck, ExternalLink, Ship, FileText, XCircle, CheckCircle, Anchor } from 'lucide-react'
+import { Bell, Check, CheckCheck, ExternalLink, Ship, FileText, XCircle, CheckCircle, Anchor, RefreshCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 interface Notification {
@@ -104,6 +104,8 @@ export function NotificationBell() {
         return <XCircle className="w-4 h-4 text-red-600" />
       case 'document_rejected':
         return <FileText className="w-4 h-4 text-red-600" />
+      case 'document_updated':
+        return <RefreshCw className="w-4 h-4 text-amber-600" />
       case 'zarpe_issued':
         return <Anchor className="w-4 h-4 text-purple-600" />
       case 'new_arrival':

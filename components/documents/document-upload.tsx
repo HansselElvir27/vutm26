@@ -14,11 +14,12 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Upload, FileUp, X, FileText, Loader2, CheckCircle2, Clock } from 'lucide-react'
+import { Upload, FileUp, X, FileText, Loader2, CheckCircle2, Clock, AlertCircle } from 'lucide-react'
 
 interface DocumentUploadProps {
   arrivalId: string
   existingDocumentTypes?: string[]
+  rejectedDocumentTypes?: string[]
 }
 
 interface FileWithType {
@@ -43,7 +44,11 @@ const documentTypes = [
   { value: 'OTHER', label: 'Otro Documento' },
 ]
 
-export function DocumentUpload({ arrivalId, existingDocumentTypes = [] }: DocumentUploadProps) {
+export function DocumentUpload({
+  arrivalId,
+  existingDocumentTypes = [],
+  rejectedDocumentTypes = [],
+}: DocumentUploadProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -53,6 +58,9 @@ export function DocumentUpload({ arrivalId, existingDocumentTypes = [] }: Docume
   const [uploadedTypes, setUploadedTypes] = useState<string[]>(
     existingDocumentTypes?.map((t) => t.toUpperCase()) || []
   )
+  const [rejectedTypes, setRejectedTypes] = useState<string[]>(
+    rejectedDocumentTypes?.map((t) => t.toUpperCase()) || []
+  )
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -61,19 +69,30 @@ export function DocumentUpload({ arrivalId, existingDocumentTypes = [] }: Docume
     }
   }, [existingDocumentTypes])
 
+  useEffect(() => {
+    if (rejectedDocumentTypes) {
+      setRejectedTypes(rejectedDocumentTypes.map((t) => t.toUpperCase()))
+    }
+  }, [rejectedDocumentTypes])
+
+  const rejectedSet = useMemo(() => new Set(rejectedTypes), [rejectedTypes])
+
   // Document types currently queued in the modal
   const queuedTypes = useMemo(
     () => filesToUpload.map((f) => f.documentType.toUpperCase()),
     [filesToUpload]
   )
 
-  // Combined set of already uploaded and currently queued types
+  // Combined set of non-rejected already uploaded and currently queued types
   const allBlockedTypes = useMemo(() => {
+    const nonRejectedUploaded = uploadedTypes
+      .map((t) => t.toUpperCase())
+      .filter((t) => !rejectedSet.has(t))
     return new Set([
-      ...uploadedTypes.map((t) => t.toUpperCase()),
+      ...nonRejectedUploaded,
       ...queuedTypes,
     ])
-  }, [uploadedTypes, queuedTypes])
+  }, [uploadedTypes, rejectedSet, queuedTypes])
 
   // Filter available types: already uploaded and queued ones are removed from the list
   const availableTypes = useMemo(() => {
@@ -148,7 +167,8 @@ export function DocumentUpload({ arrivalId, existingDocumentTypes = [] }: Docume
         uploadedNow.push(documentType.toUpperCase())
       }
 
-      setUploadedTypes((prev) => [...prev, ...uploadedNow])
+      setUploadedTypes((prev) => Array.from(new Set([...prev, ...uploadedNow])))
+      setRejectedTypes((prev) => prev.filter((t) => !uploadedNow.includes(t)))
       setOpen(false)
       setFilesToUpload([])
       setSelectedType('')
@@ -191,11 +211,17 @@ export function DocumentUpload({ arrivalId, existingDocumentTypes = [] }: Docume
           <div className="flex flex-wrap items-center gap-3 pt-2 text-xs">
             <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-md border border-emerald-200 dark:border-emerald-800">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              {uploadedTypes.length} ya subido{uploadedTypes.length !== 1 ? 's' : ''}
+              {uploadedTypes.filter((t) => !rejectedSet.has(t)).length} ya subido{uploadedTypes.filter((t) => !rejectedSet.has(t)).length !== 1 ? 's' : ''}
             </span>
+            {rejectedTypes.length > 0 && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-destructive bg-destructive/10 px-2.5 py-1 rounded-md border border-destructive/30">
+                <AlertCircle className="w-3.5 h-3.5" />
+                {rejectedTypes.length} rechazado{rejectedTypes.length !== 1 ? 's' : ''} (por actualizar)
+              </span>
+            )}
             <span className="inline-flex items-center gap-1.5 font-medium text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-md border border-amber-200 dark:border-amber-800">
               <Clock className="w-3.5 h-3.5" />
-              {availableTypes.length} pendiente{availableTypes.length !== 1 ? 's' : ''} de subir
+              {availableTypes.length} disponible{availableTypes.length !== 1 ? 's' : ''} para subir
             </span>
           </div>
         </DialogHeader>
@@ -223,11 +249,14 @@ export function DocumentUpload({ arrivalId, existingDocumentTypes = [] }: Docume
                     <SelectValue placeholder="Seleccione el tipo de documento a subir..." />
                   </SelectTrigger>
                   <SelectContent className="max-h-60">
-                    {availableTypes.map((type) => (
-                      <SelectItem key={type.value} value={type.value}>
-                        {type.label}
-                      </SelectItem>
-                    ))}
+                    {availableTypes.map((type) => {
+                      const isRejected = rejectedSet.has(type.value.toUpperCase())
+                      return (
+                        <SelectItem key={type.value} value={type.value}>
+                          {isRejected ? `${type.label} (Rechazado - Reemplazar)` : type.label}
+                        </SelectItem>
+                      )
+                    })}
                   </SelectContent>
                 </Select>
               </div>
@@ -308,15 +337,26 @@ export function DocumentUpload({ arrivalId, existingDocumentTypes = [] }: Docume
                 Documentos ya registrados para este arribo:
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {uploadedTypes.map((type) => (
-                  <span
-                    key={type}
-                    className="inline-flex items-center gap-1 text-[11px] bg-muted text-muted-foreground px-2 py-0.5 rounded"
-                  >
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                    {getTypeLabel(type)}
-                  </span>
-                ))}
+                {uploadedTypes.map((type) => {
+                  const isRejected = rejectedSet.has(type)
+                  return (
+                    <span
+                      key={type}
+                      className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded ${isRejected
+                          ? 'bg-destructive/10 text-destructive border border-destructive/30'
+                          : 'bg-muted text-muted-foreground'
+                        }`}
+                    >
+                      {isRejected ? (
+                        <AlertCircle className="w-3 h-3 text-destructive" />
+                      ) : (
+                        <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                      )}
+                      {getTypeLabel(type)}
+                      {isRejected ? ' (Rechazado)' : ''}
+                    </span>
+                  )
+                })}
               </div>
             </div>
           )}

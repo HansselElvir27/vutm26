@@ -4,12 +4,13 @@ import { sql } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { revalidatePath } from 'next/cache'
 import { canRoleApproveDocument } from '@/lib/document-permissions'
+import { notifyDocumentRejected } from './notifications'
 
-const authorityRoles = ['capitan_puerto', 'aduanas', 'migracion', 'salud', 'senassa', 'admin']
+const authorityRoles = ['capitan_puerto', 'aduanas', 'migracion', 'salud', 'senassa', 'oficial_cim', 'admin']
 
 export async function approveDocument(documentId: number, arrivalId: number, comments?: string) {
   const session = await getSession()
-  
+
   if (!session) {
     return { error: 'No autorizado' }
   }
@@ -49,6 +50,9 @@ export async function approveDocument(documentId: number, arrivalId: number, com
       VALUES (${documentId}, ${session.user.id}, ${session.user.role}, true, ${comments || null})
     `
 
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/documents')
+    revalidatePath('/dashboard/approvals')
     revalidatePath(`/dashboard/arrivals/view/${arrivalId}`)
     return { success: true }
   } catch (error) {
@@ -59,7 +63,7 @@ export async function approveDocument(documentId: number, arrivalId: number, com
 
 export async function rejectDocument(documentId: number, arrivalId: number, comments: string) {
   const session = await getSession()
-  
+
   if (!session) {
     return { error: 'No autorizado' }
   }
@@ -100,9 +104,25 @@ export async function rejectDocument(documentId: number, arrivalId: number, comm
   try {
     await sql`
       INSERT INTO document_approvals (document_id, approved_by, approver_role, approved, comments)
-      VALUES (${documentId}, ${session.user.id}, ${session.user.role}, false, ${comments})
+      VALUES (${documentId}, ${session.user.id}, ${session.user.role}, false, ${comments.trim()})
     `
 
+    const arrivalRows = await sql`
+      SELECT ship_name, created_by FROM arrivals WHERE id = ${arrivalId}
+    `
+    if (arrivalRows.length > 0 && arrivalRows[0].created_by) {
+      await notifyDocumentRejected(
+        Number(arrivalId),
+        document[0].file_name || document[0].document_type || 'Documento',
+        arrivalRows[0].ship_name || 'Buque',
+        Number(arrivalRows[0].created_by),
+        comments.trim()
+      )
+    }
+
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/documents')
+    revalidatePath('/dashboard/approvals')
     revalidatePath(`/dashboard/arrivals/view/${arrivalId}`)
     return { success: true }
   } catch (error) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { saveFileToDisk } from '@/lib/file-storage'
+import { MAX_DOCUMENT_SIZE_BYTES, replaceRejectedDocument } from '@/lib/document-replacement'
 
 export async function POST(request: NextRequest) {
   const session = await getSession()
@@ -20,6 +21,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Campos requeridos faltantes' }, { status: 400 })
     }
 
+    if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
+      return NextResponse.json({ error: 'El archivo no debe exceder los 15MB' }, { status: 400 })
+    }
+
     // Verify arrival exists and user has access
     const arrival = await sql`
       SELECT * FROM arrivals WHERE id = ${arrivalId}
@@ -36,14 +41,40 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'No tiene permiso para subir documentos a este arribo' }, { status: 403 })
     }
 
-    // Verify that this document type hasn't already been uploaded for this arrival
+    // Verify if this document type has already been uploaded for this arrival
     const existingDoc = await sql`
-      SELECT id FROM documents 
+      SELECT id, document_type, file_url FROM documents 
       WHERE arrival_id = ${arrivalId} 
         AND UPPER(document_type) = UPPER(${documentType})
+      LIMIT 1
     `
 
     if (existingDoc.length > 0) {
+      const rejections = await sql`
+        SELECT id FROM document_approvals
+        WHERE document_id = ${existingDoc[0].id}
+          AND approved = false
+        LIMIT 1
+      `
+
+      if (rejections.length > 0 && (isOwner || session.user.role === 'admin')) {
+        const updatedDocument = await replaceRejectedDocument({
+          documentId: existingDoc[0].id,
+          arrivalId,
+          documentType: existingDoc[0].document_type || documentType,
+          shipName: arrival[0].ship_name,
+          previousFileUrl: existingDoc[0].file_url,
+          file,
+          uploadedByUserId: session.user.id,
+        })
+
+        return NextResponse.json({
+          success: true,
+          replaced: true,
+          document: updatedDocument,
+        })
+      }
+
       return NextResponse.json({ 
         error: `El documento de tipo "${documentType}" ya ha sido subido para este arribo` 
       }, { status: 400 })

@@ -7,6 +7,7 @@ export type NotificationType =
   | 'arrival_approved'
   | 'arrival_rejected'
   | 'document_rejected'
+  | 'document_updated'
   | 'zarpe_issued'
   | 'new_arrival'
   | 'ready_for_zarpe'
@@ -129,6 +130,16 @@ export async function notifyDocumentRejected(arrivalId: number, documentName: st
     'document_rejected',
     'Documento Rechazado',
     `El documento "${documentName}" del buque ${shipName} ha sido rechazado.${reason ? ` Razón: ${reason}` : ''}`,
+    `/dashboard/arrivals/view/${arrivalId}`
+  )
+}
+
+export async function notifyDocumentUpdated(arrivalId: number, documentName: string, shipName: string, authorityUserId: number) {
+  return createNotification(
+    authorityUserId,
+    'document_updated',
+    'Documento Actualizado',
+    `La naviera ha actualizado el documento rechazado "${documentName}" del buque ${shipName} para una nueva revisión.`,
     `/dashboard/arrivals/view/${arrivalId}`
   )
 }

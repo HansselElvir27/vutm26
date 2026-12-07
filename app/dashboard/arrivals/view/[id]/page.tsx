@@ -2,8 +2,8 @@ import { getSession } from '@/lib/auth'
 import { sql } from '@/lib/db'
 import { redirect, notFound } from 'next/navigation'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { 
-  Ship, MapPin, Calendar, Users, FileText, 
+import {
+  Ship, MapPin, Calendar, Users, FileText,
   CheckCircle, XCircle, Clock, Anchor
 } from 'lucide-react'
 import { ArrivalActions } from '@/components/arrivals/arrival-actions'
@@ -37,11 +37,11 @@ async function getDocuments(arrivalId: string) {
     WHERE d.arrival_id = ${arrivalId}
     ORDER BY d.uploaded_at DESC
   `
-  
+
   // Get approvals for each document
   const docIds = docs.map((d: any) => d.id)
   if (docIds.length === 0) return []
-  
+
   const approvals = await sql`
     SELECT da.*, u.name as approver_name
     FROM document_approvals da
@@ -49,7 +49,7 @@ async function getDocuments(arrivalId: string) {
     WHERE da.document_id = ANY(${docIds})
     ORDER BY da.approved_at DESC
   `
-  
+
   // Attach approvals to documents
   return docs.map((doc: any) => ({
     ...doc,
@@ -88,21 +88,21 @@ const roleLabels: Record<string, string> = {
 
 export default async function ArrivalDetailPage({ params }: PageProps) {
   const { id } = await params
-  
+
   // Validate that ID is numeric - non-numeric IDs should be handled by other routes
   const numericId = parseInt(id, 10)
   if (isNaN(numericId) || numericId <= 0) {
     notFound()
   }
-  
+
   const session = await getSession()
-  
+
   if (!session) {
     redirect('/login')
   }
 
   const arrival = await getArrival(id)
-  
+
   if (!arrival) {
     notFound()
   }
@@ -123,15 +123,20 @@ export default async function ArrivalDetailPage({ params }: PageProps) {
   const approvals = await getApprovals(id)
   const zarpe = await getZarpe(id)
 
+  const rejectedDocumentTypes = documents
+    .filter((doc: any) => doc.approvals?.some((a: any) => !a.approved))
+    .map((doc: any) => doc.document_type)
+  const canReplaceRejected = (isOwner || user.role === 'admin') && !['zarpe_approved', 'completed'].includes(arrival.status)
+
   const myPendingDocumentsCount = isAuthority
     ? documents.filter((doc: any) => {
-        const canApprove = user.role === 'admin' || canRoleApproveDocument(user.role, doc.document_type)
-        if (!canApprove) return false
-        const alreadyApproved = doc.approvals?.some(
-          (a: any) => a.approver_role === user.role && a.approved
-        )
-        return !alreadyApproved
-      }).length
+      const canApprove = user.role === 'admin' || canRoleApproveDocument(user.role, doc.document_type)
+      if (!canApprove) return false
+      const alreadyApproved = doc.approvals?.some(
+        (a: any) => a.approver_role === user.role && a.approved
+      )
+      return !alreadyApproved
+    }).length
     : 0
 
   const status = statusConfig[arrival.status as keyof typeof statusConfig] || statusConfig.pending
@@ -167,9 +172,9 @@ export default async function ArrivalDetailPage({ params }: PageProps) {
       </div>
 
       {zarpe && (
-        <ZarpeDisplay 
-          zarpe={zarpe} 
-          vesselName={arrival.ship_name} 
+        <ZarpeDisplay
+          zarpe={zarpe}
+          vesselName={arrival.ship_name}
           omiNumber={arrival.omi_number}
           canApprove={['capitan_puerto', 'oficial_cim', 'admin'].includes(user.role)}
           userRole={user.role}
@@ -373,15 +378,34 @@ export default async function ArrivalDetailPage({ params }: PageProps) {
                   <ApproveAllDocumentsButton arrivalId={id} pendingCount={myPendingDocumentsCount} />
                 )}
                 {(isOwner || user.role === 'admin') && (
-                  <DocumentUpload 
-                    arrivalId={id} 
+                  <DocumentUpload
+                    arrivalId={id}
                     existingDocumentTypes={documents.map((d: any) => d.document_type)}
+                    rejectedDocumentTypes={rejectedDocumentTypes}
                   />
                 )}
               </div>
             </CardHeader>
-            <CardContent>
-              <DocumentList documents={documents} userRole={user.role} arrivalId={parseInt(id, 10)} />
+            <CardContent className="space-y-4">
+              {canReplaceRejected && rejectedDocumentTypes.length > 0 && (
+                <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive flex items-start gap-2.5">
+                  <XCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <div>
+                    <p className="font-medium">
+                      Tiene {rejectedDocumentTypes.length} documento{rejectedDocumentTypes.length !== 1 ? 's' : ''} rechazado{rejectedDocumentTypes.length !== 1 ? 's' : ''} por las autoridades
+                    </p>
+                    <p className="text-xs opacity-90 mt-0.5">
+                      Revise el motivo del rechazo y haga clic en &ldquo;Actualizar Documento&rdquo; en el documento correspondiente para subir una nueva versión.
+                    </p>
+                  </div>
+                </div>
+              )}
+              <DocumentList
+                documents={documents}
+                userRole={user.role}
+                arrivalId={parseInt(id, 10)}
+                canReplaceRejected={canReplaceRejected}
+              />
             </CardContent>
           </Card>
         </div>
@@ -433,9 +457,8 @@ export default async function ArrivalDetailPage({ params }: PageProps) {
                       key={approval.id}
                       className="flex items-start gap-3 p-3 rounded-lg bg-muted/50"
                     >
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                        approval.approved ? 'bg-success/20' : 'bg-destructive/20'
-                      }`}>
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center ${approval.approved ? 'bg-success/20' : 'bg-destructive/20'
+                        }`}>
                         {approval.approved ? (
                           <CheckCircle className="w-4 h-4 text-success" />
                         ) : (
